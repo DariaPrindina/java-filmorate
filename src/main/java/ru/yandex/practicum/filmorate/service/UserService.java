@@ -2,6 +2,7 @@ package ru.yandex.practicum.filmorate.service;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import ru.yandex.practicum.filmorate.exception.NotFoundException;
 import ru.yandex.practicum.filmorate.exception.ValidationException;
@@ -17,7 +18,7 @@ public class UserService {
     private final UserStorage userStorage;
 
     @Autowired
-    public UserService(UserStorage userStorage) {
+    public UserService(@Qualifier("userDbStorage") UserStorage userStorage) {
         this.userStorage = userStorage;
     }
 
@@ -46,10 +47,9 @@ public class UserService {
         if (userId == friendId) {
             throw new ValidationException("Нельзя добавить самого себя в друзья");
         }
-        User user = findByIdOrThrow(userId);
-        User friend = findByIdOrThrow(friendId);
-        user.getFriends().add((long) friendId);
-        friend.getFriends().add((long) userId);
+        findByIdOrThrow(userId);
+        findByIdOrThrow(friendId);
+        userStorage.addFriend(userId, friendId);
         log.info("Пользователь id={} добавил в друзья id={}", userId, friendId);
     }
 
@@ -57,10 +57,9 @@ public class UserService {
         if (userId == friendId) {
             throw new ValidationException("Нельзя удалить самого себя из друзей");
         }
-        User user = findByIdOrThrow(userId);
-        User friend = findByIdOrThrow(friendId);
-        user.getFriends().remove((long) friendId);
-        friend.getFriends().remove((long) userId);
+        findByIdOrThrow(userId);
+        findByIdOrThrow(friendId);
+        userStorage.removeFriend(userId, friendId);
         log.info("Пользователь id={} удалил из друзей id={}", userId, friendId);
     }
 

@@ -5,6 +5,7 @@ import lombok.Data;
 
 import java.time.LocalDate;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.Set;
 
 @Data
@@ -24,5 +25,7 @@ public class Film {
     @Positive(message = "Продолжительность фильма должна быть положительным числом")
     private Integer duration;
 
+    private Mpa mpa;
+    private Set<@NotNull(message = "Жанр не может быть null") Genre> genres = new LinkedHashSet<>();
     private final Set<Long> likes = new HashSet<>();
 }

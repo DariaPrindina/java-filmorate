@@ -56,4 +56,14 @@ public class InMemoryFilmStorage implements FilmStorage {
                 .limit(count)
                 .collect(Collectors.toList());
     }
+
+    @Override
+    public void addLike(int filmId, int userId) {
+        films.get(filmId).getLikes().add((long) userId);
+    }
+
+    @Override
+    public void removeLike(int filmId, int userId) {
+        films.get(filmId).getLikes().remove((long) userId);
+    }
 }

@@ -46,4 +46,14 @@ public class InMemoryUserStorage implements UserStorage {
     public List<User> findAll() {
         return new ArrayList<>(users.values());
     }
+
+    @Override
+    public void addFriend(int userId, int friendId) {
+        users.get(userId).getFriends().add((long) friendId);
+    }
+
+    @Override
+    public void removeFriend(int userId, int friendId) {
+        users.get(userId).getFriends().remove((long) friendId);
+    }
 }

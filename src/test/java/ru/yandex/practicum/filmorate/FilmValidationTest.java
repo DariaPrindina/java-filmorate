@@ -13,6 +13,7 @@ import ru.yandex.practicum.filmorate.storage.film.InMemoryFilmStorage;
 import ru.yandex.practicum.filmorate.storage.user.InMemoryUserStorage;
 
 import java.time.LocalDate;
+import java.util.Collections;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -89,5 +90,12 @@ class FilmValidationTest {
         film.setDuration(0);
         Set<ConstraintViolation<Film>> violations = validator.validate(film);
         assertFalse(violations.isEmpty());
+    }
+
+    @Test
+    void nullGenreFails() {
+        Film film = validFilm();
+        film.setGenres(Collections.singleton(null));
+        assertFalse(validator.validate(film).isEmpty());
     }
 }
