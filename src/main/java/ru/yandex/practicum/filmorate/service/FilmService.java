@@ -6,7 +6,6 @@ import org.springframework.stereotype.Service;
 import ru.yandex.practicum.filmorate.exception.NotFoundException;
 import ru.yandex.practicum.filmorate.exception.ValidationException;
 import ru.yandex.practicum.filmorate.model.Film;
-import ru.yandex.practicum.filmorate.model.User;
 import ru.yandex.practicum.filmorate.storage.film.FilmStorage;
 import ru.yandex.practicum.filmorate.storage.user.UserStorage;
 
@@ -20,11 +19,16 @@ public class FilmService {
 
     private final FilmStorage filmStorage;
     private final UserStorage userStorage;
+    private final GenreService genreService;
+    private final MpaService mpaService;
 
     @Autowired
-    public FilmService(FilmStorage filmStorage, UserStorage userStorage) {
+    public FilmService(FilmStorage filmStorage, UserStorage userStorage,
+                       GenreService genreService, MpaService mpaService) {
         this.filmStorage = filmStorage;
         this.userStorage = userStorage;
+        this.genreService = genreService;
+        this.mpaService = mpaService;
     }
 
     public Film add(Film film) {
@@ -47,16 +51,16 @@ public class FilmService {
     }
 
     public void addLike(int filmId, int userId) {
-        Film film = findFilmByIdOrThrow(filmId);
-        findUserByIdOrThrow(userId);
-        film.getLikes().add((long) userId);
+        findFilmByIdOrThrow(filmId);
+        validateUserExists(userId);
+        filmStorage.addLike(filmId, userId);
         log.info("Пользователь id={} поставил лайк фильму id={}", userId, filmId);
     }
 
     public void removeLike(int filmId, int userId) {
-        Film film = findFilmByIdOrThrow(filmId);
-        findUserByIdOrThrow(userId);
-        film.getLikes().remove((long) userId);
+        findFilmByIdOrThrow(filmId);
+        validateUserExists(userId);
+        filmStorage.removeLike(filmId, userId);
         log.info("Пользователь id={} удалил лайк с фильма id={}", userId, filmId);
     }
 
@@ -72,6 +76,10 @@ public class FilmService {
             log.warn("Дата релиза фильма раньше допустимой: {}", film.getReleaseDate());
             throw new ValidationException("Дата релиза не может быть раньше 28 декабря 1895 года");
         }
+        if (film.getMpa() != null) {
+            mpaService.findById(film.getMpa().getId());
+        }
+        genreService.validateGenres(film.getGenres());
     }
 
     private Film findFilmByIdOrThrow(int id) {
@@ -79,8 +87,9 @@ public class FilmService {
                 .orElseThrow(() -> new NotFoundException("Фильм с id=" + id + " не найден"));
     }
 
-    private User findUserByIdOrThrow(int id) {
-        return userStorage.findById(id)
-                .orElseThrow(() -> new NotFoundException("Пользователь с id=" + id + " не найден"));
+    private void validateUserExists(int id) {
+        if (!userStorage.existsById(id)) {
+            throw new NotFoundException("Пользователь с id=" + id + " не найден");
+        }
     }
 }

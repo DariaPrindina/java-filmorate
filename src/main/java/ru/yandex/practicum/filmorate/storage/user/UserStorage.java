@@ -14,5 +14,15 @@ public interface UserStorage {
 
     Optional<User> findById(int id);
 
+    boolean existsById(int id);
+
     List<User> findAll();
+
+    void addFriend(int userId, int friendId);
+
+    void removeFriend(int userId, int friendId);
+
+    List<User> getFriends(int userId);
+
+    List<User> getCommonFriends(int userId, int otherId);
 }

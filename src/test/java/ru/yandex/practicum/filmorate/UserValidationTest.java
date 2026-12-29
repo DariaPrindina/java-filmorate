@@ -9,12 +9,15 @@ import ru.yandex.practicum.filmorate.controller.UserController;
 import ru.yandex.practicum.filmorate.exception.ValidationException;
 import ru.yandex.practicum.filmorate.model.User;
 import ru.yandex.practicum.filmorate.service.UserService;
-import ru.yandex.practicum.filmorate.storage.user.InMemoryUserStorage;
+import ru.yandex.practicum.filmorate.storage.user.UserStorage;
 
 import java.time.LocalDate;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class UserValidationTest {
     private Validator validator;
@@ -23,7 +26,9 @@ class UserValidationTest {
     @BeforeEach
     void setUp() {
         validator = Validation.buildDefaultValidatorFactory().getValidator();
-        UserService userService = new UserService(new InMemoryUserStorage());
+        UserStorage userStorage = mock(UserStorage.class);
+        when(userStorage.add(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        UserService userService = new UserService(userStorage);
         controller = new UserController(userService);
     }
 
