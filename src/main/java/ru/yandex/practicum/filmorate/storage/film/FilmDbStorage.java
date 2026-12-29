@@ -3,6 +3,7 @@ package ru.yandex.practicum.filmorate.storage.film;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Repository;
@@ -11,13 +12,15 @@ import ru.yandex.practicum.filmorate.exception.NotFoundException;
 import ru.yandex.practicum.filmorate.model.Film;
 import ru.yandex.practicum.filmorate.model.Genre;
 import ru.yandex.practicum.filmorate.model.Mpa;
-import ru.yandex.practicum.filmorate.storage.genre.GenreDbStorage;
-import ru.yandex.practicum.filmorate.storage.mpa.MpaDbStorage;
 
 import java.sql.PreparedStatement;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 @Repository
 @RequiredArgsConstructor
@@ -28,8 +31,7 @@ public class FilmDbStorage implements FilmStorage {
             """;
 
     private final JdbcTemplate jdbcTemplate;
-    private final GenreDbStorage genreStorage;
-    private final MpaDbStorage mpaStorage;
+    private final NamedParameterJdbcTemplate namedParameterJdbcTemplate;
 
     private final RowMapper<Film> filmMapper = (rs, rowNum) -> {
         Film film = new Film();
@@ -90,17 +92,14 @@ public class FilmDbStorage implements FilmStorage {
 
     @Override
     public Optional<Film> findById(int id) {
-        return jdbcTemplate.query(SELECT_FILMS + " WHERE f.id = ?", filmMapper, id)
-                .stream()
-                .findFirst()
-                .map(this::loadRelations);
+        List<Film> films = jdbcTemplate.query(SELECT_FILMS + " WHERE f.id = ?", filmMapper, id);
+        return loadRelations(films).stream().findFirst();
     }
 
     @Override
     public List<Film> findAll() {
         List<Film> films = jdbcTemplate.query(SELECT_FILMS + " ORDER BY f.id", filmMapper);
-        films.forEach(this::loadRelations);
-        return films;
+        return loadRelations(films);
     }
 
     @Override
@@ -110,8 +109,7 @@ public class FilmDbStorage implements FilmStorage {
                 LIMIT ?
                 """;
         List<Film> films = jdbcTemplate.query(sql, filmMapper, count);
-        films.forEach(this::loadRelations);
-        return films;
+        return loadRelations(films);
     }
 
     @Override
@@ -126,38 +124,55 @@ public class FilmDbStorage implements FilmStorage {
     }
 
     private Integer getMpaId(Film film) {
-        if (film.getMpa() == null) {
-            return null;
-        }
-        int id = film.getMpa().getId();
-        return mpaStorage.findById(id)
-                .orElseThrow(() -> new NotFoundException("Рейтинг с id=" + id + " не найден"))
-                .getId();
+        return film.getMpa() == null ? null : film.getMpa().getId();
     }
 
     private void saveGenres(Film film) {
-        if (film.getGenres() == null) {
+        if (film.getGenres() == null || film.getGenres().isEmpty()) {
             return;
         }
-        List<Integer> genreIds = film.getGenres().stream().map(Genre::getId).distinct().toList();
-        for (int id : genreIds) {
-            genreStorage.findById(id)
-                    .orElseThrow(() -> new NotFoundException("Жанр с id=" + id + " не найден"));
-            jdbcTemplate.update("INSERT INTO film_genres (film_id, genre_id) VALUES (?, ?)", film.getId(), id);
-        }
+        List<Object[]> args = film.getGenres().stream()
+                .map(Genre::getId)
+                .distinct()
+                .map(id -> new Object[]{film.getId(), id})
+                .toList();
+        jdbcTemplate.batchUpdate("INSERT INTO film_genres (film_id, genre_id) VALUES (?, ?)", args);
     }
 
-    private Film loadRelations(Film film) {
+    private List<Film> loadRelations(List<Film> films) {
+        if (films.isEmpty()) {
+            return films;
+        }
+        List<Integer> ids = films.stream().map(Film::getId).toList();
+        Map<Integer, Set<Genre>> genres = loadGenres(ids);
+        Map<Integer, Set<Long>> likes = loadLikes(ids);
+        for (Film film : films) {
+            film.getGenres().addAll(genres.getOrDefault(film.getId(), Set.of()));
+            film.getLikes().addAll(likes.getOrDefault(film.getId(), Set.of()));
+        }
+        return films;
+    }
+
+    private Map<Integer, Set<Genre>> loadGenres(List<Integer> filmIds) {
         String sql = """
-                SELECT g.id, g.name FROM genres g
+                SELECT fg.film_id, g.id, g.name FROM genres g
                 JOIN film_genres fg ON g.id = fg.genre_id
-                WHERE fg.film_id = ? ORDER BY g.id
+                WHERE fg.film_id IN (:filmIds) ORDER BY fg.film_id, g.id
                 """;
-        List<Genre> genres = jdbcTemplate.query(sql,
-                (rs, rowNum) -> new Genre(rs.getInt("id"), rs.getString("name")), film.getId());
-        film.setGenres(new LinkedHashSet<>(genres));
-        film.getLikes().addAll(jdbcTemplate.queryForList(
-                "SELECT user_id FROM likes WHERE film_id = ?", Long.class, film.getId()));
-        return film;
+        Map<Integer, Set<Genre>> genres = new HashMap<>();
+        namedParameterJdbcTemplate.query(sql, Map.of("filmIds", filmIds), rs -> {
+            genres.computeIfAbsent(rs.getInt("film_id"), id -> new LinkedHashSet<>())
+                    .add(new Genre(rs.getInt("id"), rs.getString("name")));
+        });
+        return genres;
+    }
+
+    private Map<Integer, Set<Long>> loadLikes(List<Integer> filmIds) {
+        String sql = "SELECT film_id, user_id FROM likes WHERE film_id IN (:filmIds)";
+        Map<Integer, Set<Long>> likes = new HashMap<>();
+        namedParameterJdbcTemplate.query(sql, Map.of("filmIds", filmIds), rs -> {
+            likes.computeIfAbsent(rs.getInt("film_id"), id -> new HashSet<>()).add(rs.getLong("user_id"));
+        });
+        return likes;
     }
 }

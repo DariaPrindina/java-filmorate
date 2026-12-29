@@ -2,7 +2,6 @@ package ru.yandex.practicum.filmorate.service;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import ru.yandex.practicum.filmorate.exception.NotFoundException;
 import ru.yandex.practicum.filmorate.exception.ValidationException;
@@ -10,7 +9,6 @@ import ru.yandex.practicum.filmorate.model.User;
 import ru.yandex.practicum.filmorate.storage.user.UserStorage;
 
 import java.util.List;
-import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -18,7 +16,7 @@ public class UserService {
     private final UserStorage userStorage;
 
     @Autowired
-    public UserService(@Qualifier("userDbStorage") UserStorage userStorage) {
+    public UserService(UserStorage userStorage) {
         this.userStorage = userStorage;
     }
 
@@ -29,7 +27,7 @@ public class UserService {
     }
 
     public User update(User user) {
-        findByIdOrThrow(user.getId());
+        validateUserExists(user.getId());
         validate(user);
         setDisplayName(user);
         return userStorage.update(user);
@@ -47,8 +45,8 @@ public class UserService {
         if (userId == friendId) {
             throw new ValidationException("Нельзя добавить самого себя в друзья");
         }
-        findByIdOrThrow(userId);
-        findByIdOrThrow(friendId);
+        validateUserExists(userId);
+        validateUserExists(friendId);
         userStorage.addFriend(userId, friendId);
         log.info("Пользователь id={} добавил в друзья id={}", userId, friendId);
     }
@@ -57,29 +55,24 @@ public class UserService {
         if (userId == friendId) {
             throw new ValidationException("Нельзя удалить самого себя из друзей");
         }
-        findByIdOrThrow(userId);
-        findByIdOrThrow(friendId);
+        validateUserExists(userId);
+        validateUserExists(friendId);
         userStorage.removeFriend(userId, friendId);
         log.info("Пользователь id={} удалил из друзей id={}", userId, friendId);
     }
 
     public List<User> getFriends(int userId) {
-        User user = findByIdOrThrow(userId);
-        return user.getFriends().stream()
-                .map(id -> findByIdOrThrow(id.intValue()))
-                .collect(Collectors.toList());
+        validateUserExists(userId);
+        return userStorage.getFriends(userId);
     }
 
     public List<User> getCommonFriends(int userId, int otherId) {
         if (userId == otherId) {
             throw new ValidationException("Идентификаторы пользователей должны быть разными");
         }
-        User user = findByIdOrThrow(userId);
-        User other = findByIdOrThrow(otherId);
-        return user.getFriends().stream()
-                .filter(other.getFriends()::contains)
-                .map(id -> findByIdOrThrow(id.intValue()))
-                .collect(Collectors.toList());
+        validateUserExists(userId);
+        validateUserExists(otherId);
+        return userStorage.getCommonFriends(userId, otherId);
     }
 
     private void validate(User user) {
@@ -98,5 +91,11 @@ public class UserService {
     private User findByIdOrThrow(int id) {
         return userStorage.findById(id)
                 .orElseThrow(() -> new NotFoundException("Пользователь с id=" + id + " не найден"));
+    }
+
+    private void validateUserExists(int id) {
+        if (!userStorage.existsById(id)) {
+            throw new NotFoundException("Пользователь с id=" + id + " не найден");
+        }
     }
 }

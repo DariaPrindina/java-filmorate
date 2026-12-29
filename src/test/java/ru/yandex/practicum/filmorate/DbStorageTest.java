@@ -11,9 +11,13 @@ import ru.yandex.practicum.filmorate.model.Genre;
 import ru.yandex.practicum.filmorate.model.Mpa;
 import ru.yandex.practicum.filmorate.model.User;
 import ru.yandex.practicum.filmorate.storage.film.FilmDbStorage;
+import ru.yandex.practicum.filmorate.storage.film.FilmStorage;
 import ru.yandex.practicum.filmorate.storage.genre.GenreDbStorage;
+import ru.yandex.practicum.filmorate.storage.genre.GenreStorage;
 import ru.yandex.practicum.filmorate.storage.mpa.MpaDbStorage;
+import ru.yandex.practicum.filmorate.storage.mpa.MpaStorage;
 import ru.yandex.practicum.filmorate.storage.user.UserDbStorage;
+import ru.yandex.practicum.filmorate.storage.user.UserStorage;
 
 import java.time.LocalDate;
 import java.util.Set;
@@ -25,16 +29,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Import({UserDbStorage.class, FilmDbStorage.class, GenreDbStorage.class, MpaDbStorage.class})
 @RequiredArgsConstructor(onConstructor_ = @Autowired)
 class DbStorageTest {
-    private final UserDbStorage userStorage;
-    private final FilmDbStorage filmStorage;
-    private final GenreDbStorage genreStorage;
-    private final MpaDbStorage mpaStorage;
+    private final UserStorage userStorage;
+    private final FilmStorage filmStorage;
+    private final GenreStorage genreStorage;
+    private final MpaStorage mpaStorage;
 
     @Test
     void userCrud() {
         User user = userStorage.add(newUser("user"));
 
         assertThat(user.getId()).isPositive();
+        assertThat(userStorage.existsById(user.getId())).isTrue();
         assertThat(userStorage.findById(user.getId())).contains(user);
         assertThat(userStorage.findAll()).containsExactly(user);
 
@@ -46,6 +51,7 @@ class DbStorageTest {
         assertThat(userStorage.findById(user.getId())).contains(user);
 
         userStorage.delete(user.getId());
+        assertThat(userStorage.existsById(user.getId())).isFalse();
         assertThat(userStorage.findById(user.getId())).isEmpty();
         assertThat(userStorage.findAll()).isEmpty();
     }
@@ -72,6 +78,25 @@ class DbStorageTest {
 
         userStorage.delete(first.getId());
         assertThat(userStorage.findById(second.getId()).orElseThrow().getFriends()).isEmpty();
+    }
+
+    @Test
+    void friendsAndCommonFriends() {
+        User first = userStorage.add(newUser("first"));
+        User second = userStorage.add(newUser("second"));
+        User common = userStorage.add(newUser("common"));
+        User other = userStorage.add(newUser("other"));
+
+        userStorage.addFriend(first.getId(), common.getId());
+        userStorage.addFriend(first.getId(), other.getId());
+        userStorage.addFriend(second.getId(), common.getId());
+        userStorage.addFriend(common.getId(), second.getId());
+
+        assertThat(userStorage.getFriends(first.getId())).containsExactly(common, other);
+        assertThat(userStorage.getFriends(other.getId())).isEmpty();
+        assertThat(userStorage.getCommonFriends(first.getId(), second.getId())).containsExactly(common);
+        assertThat(userStorage.getCommonFriends(first.getId(), other.getId())).isEmpty();
+        assertThat(userStorage.findAll()).allSatisfy(user -> assertThat(user.getFriends()).isEmpty());
     }
 
     @Test
@@ -109,7 +134,9 @@ class DbStorageTest {
     @Test
     void likesAndPopularFilms() {
         User user = userStorage.add(newUser("user"));
-        Film first = filmStorage.add(newFilm("First"));
+        Film first = newFilm("First");
+        first.setGenres(Set.of());
+        first = filmStorage.add(first);
         Film second = filmStorage.add(newFilm("Second"));
 
         filmStorage.addLike(second.getId(), user.getId());
@@ -119,6 +146,9 @@ class DbStorageTest {
         assertThat(filmStorage.getPopular(1)).extracting(Film::getId).containsExactly(second.getId());
         assertThat(filmStorage.getPopular(2)).extracting(Film::getId)
                 .containsExactly(second.getId(), first.getId());
+        Film liked = filmStorage.findById(second.getId()).orElseThrow();
+        assertThat(filmStorage.findAll()).containsExactly(first, liked);
+        assertThat(filmStorage.getPopular(2)).containsExactly(liked, first);
 
         second.setName("Updated");
         assertThat(filmStorage.update(second).getLikes()).containsExactly(user.getId().longValue());

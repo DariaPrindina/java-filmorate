@@ -69,10 +69,14 @@ public class UserDbStorage implements UserStorage {
     }
 
     @Override
+    public boolean existsById(int id) {
+        return Boolean.TRUE.equals(jdbcTemplate.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM users WHERE id = ?)", Boolean.class, id));
+    }
+
+    @Override
     public List<User> findAll() {
-        List<User> users = jdbcTemplate.query("SELECT * FROM users ORDER BY id", userMapper);
-        users.forEach(this::loadFriends);
-        return users;
+        return jdbcTemplate.query("SELECT * FROM users ORDER BY id", userMapper);
     }
 
     @Override
@@ -84,6 +88,27 @@ public class UserDbStorage implements UserStorage {
     @Override
     public void removeFriend(int userId, int friendId) {
         jdbcTemplate.update("DELETE FROM friends WHERE user_id = ? AND friend_id = ?", userId, friendId);
+    }
+
+    @Override
+    public List<User> getFriends(int userId) {
+        String sql = """
+                SELECT u.* FROM users u
+                JOIN friends f ON u.id = f.friend_id
+                WHERE f.user_id = ? ORDER BY u.id
+                """;
+        return jdbcTemplate.query(sql, userMapper, userId);
+    }
+
+    @Override
+    public List<User> getCommonFriends(int userId, int otherId) {
+        String sql = """
+                SELECT u.* FROM users u
+                JOIN friends f1 ON u.id = f1.friend_id
+                JOIN friends f2 ON u.id = f2.friend_id
+                WHERE f1.user_id = ? AND f2.user_id = ? ORDER BY u.id
+                """;
+        return jdbcTemplate.query(sql, userMapper, userId, otherId);
     }
 
     private User loadFriends(User user) {
